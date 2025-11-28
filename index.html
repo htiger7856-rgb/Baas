@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="theme-color" content="#0f172a" />
+<link rel="manifest" href="manifest.json">
+<title>Billing App — PKR (Android style)</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f1f5f9;
+    --surface:#ffffff;
+    --primary:#0ea5a4;
+    --accent:#7c3aed;
+    --muted:#6b7280;
+    --danger:#ef4444;
+    --radius:14px;
+    --shadow: 0 8px 24px rgba(2,6,23,0.08);
+  }
+  *{box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial}
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,#e6f9f8,#f1f5f9);color:#072128}
+  .app{max-width:420px;margin:12px auto;padding:12px}
+  header{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+  .logo{width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,var(--primary),var(--accent));display:flex;align-items:center;justify-content:center;color:white;font-weight:800;font-size:20px;box-shadow:var(--shadow)}
+  h1{font-size:18px;margin:0}
+  .muted{color:var(--muted);font-size:13px}
+  .card{background:var(--surface);border-radius:var(--radius);padding:12px;box-shadow:var(--shadow);margin-bottom:12px}
+  .row{display:flex;gap:8px;align-items:center}
+  input[type=text],input[type=number],select,button{
+    padding:10px;border-radius:10px;border:1px solid rgba(7,33,40,0.06);font-size:14px;
+  }
+  button{background:transparent;border:1px solid rgba(7,33,40,0.04);cursor:pointer}
+  .primary{background:linear-gradient(90deg,var(--primary),var(--accent));color:white;border:none}
+  .danger{background:var(--danger);color:white;border:none}
+  .product-list{max-height:260px;overflow:auto;margin-top:10px}
+  .product-row{display:flex;justify-content:space-between;align-items:center;padding:8px;border-radius:10px;margin-bottom:8px;background:linear-gradient(180deg,rgba(124,58,237,0.06),rgba(6,165,164,0.03))}
+  .small{width:86px}
+  table{width:100%;border-collapse:collapse;margin-top:8px}
+  th,td{padding:8px;text-align:left;border-bottom:1px dashed rgba(7,33,40,0.04)}
+  .right{text-align:right}
+  .sticky-bottom{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;background:var(--surface);padding:8px;border-radius:12px;box-shadow:var(--shadow);z-index:60;width:92%;max-width:420px}
+  .hidden{display:none}
+  @media (min-width:900px){ .app{max-width:900px;padding:20px}.layout{display:grid;grid-template-columns:360px 1fr;gap:12px} .sticky-bottom{display:none} }
+</style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="logo">B</div>
+      <div>
+        <h1>Billing App — PKR</h1>
+        <div class="muted">Android-style PWA • Offline • PDF invoices</div>
+      </div>
+    </header>
+
+    <div class="layout">
+      <!-- Products -->
+      <section class="card" aria-labelledby="productsTitle">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div id="productsTitle" style="font-weight:700">Products</div>
+            <div class="muted" style="font-size:12px">Add / Edit / Remove • Search</div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button id="exportProducts" title="Export">Export</button>
+            <button id="importProducts" title="Import">Import</button>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <input id="productSearch" type="text" placeholder="Search name or code..." />
+          <button id="newProductBtn" class="primary">New</button>
+        </div>
+
+        <div id="productForm" class="hidden" style="margin-top:10px">
+          <div class="row" style="margin-bottom:8px">
+            <input id="pName" type="text" placeholder="Product name" style="flex:1" />
+          </div>
+          <div class="row" style="margin-bottom:8px">
+            <input id="pCode" type="text" placeholder="Code (optional)" class="small" />
+            <input id="pRate" type="number" placeholder="Rate (PKR)" class="small" />
+            <input id="pStock" type="number" placeholder="Stock" class="small" />
+            <button id="saveProduct" class="primary">Save</button>
+            <button id="cancelProduct">Cancel</button>
+          </div>
+        </div>
+
+        <div class="product-list" id="productList" aria-live="polite"></div>
+      </section>
+
+      <!-- Invoice -->
+      <section class="card" aria-labelledby="invoiceTitle">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div id="invoiceTitle" style="font-weight:700">Invoice</div>
+            <div class="muted" style="font-size:12px">Add items • Edit quantities • Discount • PDF</div>
+          </div>
+          <div class="muted" style="font-size:12px">Currency: PKR</div>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <input id="invoiceCustomer" type="text" placeholder="Customer name" style="flex:1" />
+          <input id="invoiceNumber" type="text" placeholder="Invoice #" class="small" />
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <input id="addSearch" type="text" placeholder="Search product to add..." style="flex:1" />
+          <input id="addQty" type="number" value="1" min="1" class="small" />
+          <input id="addDisc" type="number" value="0" min="0" max="100" class="small" />
+          <button id="addToBill" class="primary">Add</button>
+        </div>
+
+        <div class="items" style="margin-top:10px">
+          <table>
+            <thead><tr><th>Product</th><th>Rate</th><th>Qty</th><th>Disc %</th><th class="right">Amount</th><th></th></tr></thead>
+            <tbody id="itemsBody"></tbody>
+          </table>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
+          <div>
+            <div class="muted" style="font-size:13px">Grand Total</div>
+            <div id="grandTotal" style="font-size:20px;font-weight:800">PKR 0.00</div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button id="clearBill">Clear</button>
+            <button id="saveBill" class="primary">Save</button>
+            <button id="downloadPdf" class="primary">Download PDF</button>
+          </div>
+        </div>
+
+        <div id="savedBillsCard" class="hidden" style="margin-top:12px">
+          <div style="font-weight:700">Saved Bills</div>
+          <div id="savedBillsList"></div>
+        </div>
+
+      </section>
+    </div>
+
+    <div id="_toast" class="hidden" style="position:fixed;left:50%;transform:translateX(-50%);bottom:110px;padding:10px 14px;border-radius:12px;background:rgba(7,33,40,0.9);color:white;z-index:99"></div>
+
+    <div class="sticky-bottom" id="stickyBar">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div id="stickyTotal" style="font-weight:700">PKR 0.00</div>
+        <div style="display:flex;gap:8px">
+          <button id="stickyClear">Clear</button>
+          <button id="stickyPdf" class="primary">PDF</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- libs -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <script>
+    // Register service worker
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('service-worker.js').catch(()=>console.log('SW failed'));
+    }
+
+    // Keys
+    const K_PRODUCTS = 'billing_products_v2';
+    const K_BILLS = 'billing_saved_bills_v2';
+
+    // State
+    let products = JSON.parse(localStorage.getItem(K_PRODUCTS) || '[]');
+    let savedBills = JSON.parse(localStorage.getItem(K_BILLS) || '[]');
+    let bill = { items: [], customer: '', number: '' };
+
+    // Elements
+    const productListEl = document.getElementById('productList');
+    const productSearch = document.getElementById('productSearch');
+    const newProductBtn = document.getElementById('newProductBtn');
+    const productForm = document.getElementById('productForm');
+    const pName = document.getElementById('pName');
+    const pCode = document.getElementById('pCode');
+    const pRate = document.getElementById('pRate');
+    const pStock = document.getElementById('pStock');
+    const saveProductBtn = document.getElementById('saveProduct');
+    const cancelProductBtn = document.getElementById('cancelProduct');
+    const exportBtn = document.getElementById('exportProducts');
+    const importBtn = document.getElementById('importProducts');
+
+    const addSearch = document.getElementById('addSearch');
+    const addQty = document.getElementById('addQty');
+    const addDisc = document.getElementById('addDisc');
+    const addToBillBtn = document.getElementById('addToBill');
+    const itemsBody = document.getElementById('itemsBody');
+    const grandTotalEl = document.getElementById('grandTotal');
+    const stickyTotalEl = document.getElementById('stickyTotal');
+
+    const invoiceCustomer = document.getElementById('invoiceCustomer');
+    const invoiceNumber = document.getElementById('invoiceNumber');
+    const clearBillBtn = document.getElementById('clearBill');
+    const saveBillBtn = document.getElementById('saveBill');
+    const downloadPdfBtn = document.getElementById('downloadPdf');
+
+    const savedBillsCard = document.getElementById('savedBillsCard');
+    const savedBillsList = document.getElementById('savedBillsList');
+
+    const stickyClear = document.getElementById('stickyClear');
+    const stickyPdf = document.getElementById('stickyPdf');
+
+    let editingProductId = null;
+
+    // Helpers
+    function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8) }
+    function money(n){ return 'PKR ' + Number(n||0).toLocaleString('en-PK', {minimumFractionDigits:2,maximumFractionDigits:2}) }
+
+    function saveProducts(){ localStorage.setItem(K_PRODUCTS, JSON.stringify(products)) }
+    function saveSavedBills(){ localStorage.setItem(K_BILLS, JSON.stringify(savedBills)) }
+
+    // Render products list
+    function renderProducts(filter=''){
+      productListEl.innerHTML = '';
+      const q = (filter||'').trim().toLowerCase();
+      const list = q ? products.filter(p => ((p.name||'') + ' ' + (p.code||'')).toLowerCase().includes(q)) : products;
+      if(list.length===0){
+        productListEl.innerHTML = '<div class="muted" style="padding:8px">No products</div>'; return;
+      }
+      list.forEach(p=>{
+        const row = document.createElement('div'); row.className='product-row';
+        row.innerHTML = `<div style="display:flex;gap:10px;align-items:center">
+            <div style="width:44px;height:44px;border-radius:10px;background:linear-gradient(45deg,var(--primary),var(--accent));display:flex;align-items:center;justify-content:center;color:white;font-weight:700">${(p.name||'')[0]||'P'}</div>
+            <div>
+              <div style="font-weight:700">${escapeHtml(p.name)}</div>
+              <div class="muted" style="font-size:12px">${p.code||''} • ${money(p.rate)} • Stock: ${p.stock||0}</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px">
+            <button data-id="${p.id}" class="editBtn">Edit</button>
+            <button data-id="${p.id}" class="delBtn">Delete</button>
+            <button data-id="${p.id}" class="addQuick">Add</button>
+          </div>`;
+        productListEl.appendChild(row);
+      });
+      // attach events
+      productListEl.querySelectorAll('.editBtn').forEach(b=>b.addEventListener('click', e=>{
+        startEditProduct(b.getAttribute('data-id'));
+      }));
+      productListEl.querySelectorAll('.delBtn').forEach(b=>b.addEventListener('click', e=>{
+        const id=b.getAttribute('data-id');
+        if(confirm('Delete this product?')){ products = products.filter(x=>x.id!==id); saveProducts(); renderProducts(productSearch.value); showToast('Product deleted'); }
+      }));
+      productListEl.querySelectorAll('.addQuick').forEach(b=>b.addEventListener('click', e=>{
+        const id=b.getAttribute('data-id');
+        const p = products.find(x=>x.id===id);
+        if(p){ addProductToBill(p,1,0); showToast('Added to bill'); }
+      }));
+    }
+
+    // product form controls
+    newProductBtn.addEventListener('click', ()=>{ editingProductId=null; pName.value=''; pCode.value=''; pRate.value=''; pStock.value=''; productForm.classList.remove('hidden'); pName.focus(); });
+    cancelProductBtn.addEventListener('click', ()=>{ productForm.classList.add('hidden'); editingProductId=null; });
+    saveProductBtn.addEventListener('click', ()=>{
+      const name = pName.value.trim(); const code = pCode.value.trim(); const rate = Number(pRate.value||0); const stock = Number(pStock.value||0);
+      if(!name){ alert('Enter product name'); return; }
+      if(editingProductId){
+        const idx = products.findIndex(x=>x.id===editingProductId);
+        if(idx>=0){ products[idx].name=name; products[idx].code=code; products[idx].rate=rate; products[idx].stock=stock; showToast('Product updated'); }
+      } else {
+        products.unshift({ id: uid(), name, code, rate, stock });
+        showToast('Product added');
+      }
+      saveProducts(); renderProducts(productSearch.value); productForm.classList.add('hidden');
+    });
+    productSearch.addEventListener('input', ()=> renderProducts(productSearch.value));
+
+    function startEditProduct(id){
+      const p = products.find(x=>x.id===id); if(!p) return;
+      editingProductId = id; pName.value=p.name; pCode.value=p.code||''; pRate.value=p.rate; pStock.value=p.stock||0; productForm.classList.remove('hidden'); pName.focus();
+    }
+
+    // add to bill
+    function findProductByText(text){
+      const t=(text||'').trim().toLowerCase(); if(!t) return null;
+      let p = products.find(x=> (x.code||'').toLowerCase()===t ); if(p) return p;
+      p = products.find(x=> (x.name||'').toLowerCase()===t ); if(p) return p;
+      return products.find(x=> ((x.name||'')+' '+(x.code||'')).toLowerCase().includes(t));
+    }
+
+    function addProductToBill(p, qty=1, disc=0){
+      const existing = bill.items.find(it=>it.productId===p.id);
+      if(existing){ existing.qty += qty; existing.disc = disc; } else {
+        bill.items.push({ id: uid(), productId: p.id, name: p.name, rate: Number(p.rate||0), qty, disc });
+      }
+      renderBill();
+    }
+
+    addToBillBtn.addEventListener('click', ()=>{
+      const text = (addSearch.value||'').trim(); const qty = Math.max(1, Number(addQty.value||1)); const disc = Math.max(0, Math.min(100, Number(addDisc.value||0)));
+      if(!text){ alert('Search product to add'); return; }
+      const p = findProductByText(text);
+      if(!p){ alert('Product not found'); return; }
+      addProductToBill(p, qty, disc);
+      addSearch.value=''; addQty.value=1; addDisc.value=0;
+      showToast('Added to bill');
+    });
+
+    // render bill
+    function renderBill(){
+      itemsBody.innerHTML=''; let total=0;
+      bill.items.forEach(it=>{
+        const amount = it.rate * it.qty * (1 - (it.disc||0)/100);
+        total += amount;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td style="min-width:120px"><div style="font-weight:700">${escapeHtml(it.name)}</div><div class="muted" style="font-size:12px">#${it.productId.slice(-6)}</div></td>
+          <td>${money(it.rate)}</td>
+          <td><input data-id="${it.id}" class="edit-qty" type="number" min="1" value="${it.qty}" style="width:64px;padding:6px;border-radius:8px"></td>
+          <td><input data-id="${it.id}" class="edit-disc" type="number" min="0" max="100" value="${it.disc||0}" style="width:64px;padding:6px;border-radius:8px"></td>
+          <td class="right">${money(amount)}</td>
+          <td class="right"><button data-id="${it.id}" class="removeItem">Remove</button></td>`;
+        itemsBody.appendChild(tr);
+      });
+      // events
+      itemsBody.querySelectorAll('.edit-qty').forEach(inp=>inp.addEventListener('change', ()=>{
+        const id=inp.getAttribute('data-id'); const v=Math.max(1, Number(inp.value||1)); const it=bill.items.find(x=>x.id===id); if(it){ it.qty=v; renderBill(); }
+      }));
+      itemsBody.querySelectorAll('.edit-disc').forEach(inp=>inp.addEventListener('change', ()=>{
+        const id=inp.getAttribute('data-id'); let v=Number(inp.value||0); v=Math.max(0,Math.min(100,v)); const it=bill.items.find(x=>x.id===id); if(it){ it.disc=v; renderBill(); }
+      }));
+      itemsBody.querySelectorAll('.removeItem').forEach(b=>b.addEventListener('click', ()=>{ const id=b.getAttribute('data-id'); bill.items=bill.items.filter(x=>x.id!==id); renderBill(); }));
+
+      grandTotalEl.textContent = money(total);
+      stickyTotalEl.textContent = money(total);
+    }
+
+    clearBillBtn.addEventListener('click', ()=>{ if(confirm('Clear bill?')){ bill={items:[],customer:'',number:''}; invoiceCustomer.value=''; invoiceNumber.value=''; renderBill(); }});
+    stickyClear.addEventListener('click', ()=> clearBillBtn.click());
+
+    // save bill
+    saveBillBtn.addEventListener('click', ()=>{
+      if(bill.items.length===0){ alert('No items'); return; }
+      bill.customer = invoiceCustomer.value.trim();
+      bill.number = invoiceNumber.value.trim() || generateInvoiceNumber();
+      const payload = JSON.parse(JSON.stringify(bill)); payload.savedAt = new Date().toISOString();
+      savedBills.unshift(payload); if(savedBills.length>100) savedBills.pop();
+      saveSavedBills(); renderSavedBills(); showToast('Bill saved');
+    });
+
+    function renderSavedBills(){
+      if(savedBills.length===0){ savedBillsCard.classList.add('hidden'); return; }
+      savedBillsCard.classList.remove('hidden'); savedBillsList.innerHTML='';
+      savedBills.forEach((b, idx)=>{
+        const d = new Date(b.savedAt);
+        const div = document.createElement('div'); div.className='product-row';
+        div.innerHTML = `<div><div style="font-weight:700">${escapeHtml(b.number||'Invoice')}</div><div class="muted" style="font-size:12px">${escapeHtml(b.customer||'')} • ${d.toLocaleString()}</div></div>
+          <div style="display:flex;gap:6px"><button data-idx="${idx}" class="loadBill">Load</button><button data-idx="${idx}" class="delBill">Delete</button></div>`;
+        savedBillsList.appendChild(div);
+      });
+      savedBillsList.querySelectorAll('.loadBill').forEach(b=>b.addEventListener('click', ()=>{ loadBill(Number(b.getAttribute('data-idx'))); }));
+      savedBillsList.querySelectorAll('.delBill').forEach(b=>b.addEventListener('click', ()=>{ const idx=Number(b.getAttribute('data-idx')); if(confirm('Delete saved bill?')){ savedBills.splice(idx,1); saveSavedBills(); renderSavedBills(); showToast('Deleted'); }}));
+    }
+
+    function loadBill(idx){
+      const b = savedBills[idx]; if(!b) return;
+      bill = JSON.parse(JSON.stringify(b)); invoiceCustomer.value = bill.customer||''; invoiceNumber.value = bill.number||''; renderBill(); showToast('Loaded bill');
+    }
+
+    // PDF download
+    downloadPdfBtn.addEventListener('click', downloadInvoicePdf);
+    stickyPdf.addEventListener('click', ()=> downloadPdfBtn.click());
+
+    async function downloadInvoicePdf(){
+      if(bill.items.length===0){ alert('No items'); return; }
+      const printable = document.createElement('div'); printable.style.width='720px'; printable.style.padding='18px'; printable.style.fontFamily='Inter,Arial,Helvetica,sans-serif'; printable.style.background='#fff'; printable.innerHTML = buildPrintableHtml();
+      document.body.appendChild(printable);
+      try{
+        const canvas = await html2canvas(printable, { scale: 2, useCORS: true });
+        const imgData = canvas.toDataURL('image/png');
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({ unit: 'px', format: [printable.offsetWidth, printable.offsetHeight] });
+        pdf.addImage(imgData, 'PNG', 0, 0, printable.offsetWidth, printable.offsetHeight);
+        const filename = (invoiceNumber.value.trim() || generateInvoiceNumber()) + '.pdf';
+        pdf.save(filename);
+        showToast('PDF downloaded');
+      }catch(e){ console.error(e); alert('PDF export failed'); }
+      printable.remove();
+    }
+
+    function buildPrintableHtml(){
+      const cust = invoiceCustomer.value.trim() || 'Customer';
+      const inv = invoiceNumber.value.trim() || generateInvoiceNumber();
+      let rows=''; let total=0;
+      bill.items.forEach(it=>{ const amt = it.rate * it.qty * (1 - (it.disc||0)/100); total += amt; rows += `<tr><td style="padding:8px;border-bottom:1px solid #eee">${escapeHtml(it.name)}</td><td style="padding:8px;border-bottom:1px solid #eee">${it.qty}</td><td style="padding:8px;border-bottom:1px solid #eee">${it.rate.toFixed(2)}</td><td style="padding:8px;border-bottom:1px solid #eee">${it.disc||0}%</td><td style="padding:8px;border-bottom:1px solid #eee;text-align:right">${amt.toFixed(2)}</td></tr>`; });
+      return `<div style="color:#000"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><div><h2 style="margin:0">Billing App</h2><div style="font-size:12px;color:#666">Invoice: ${escapeHtml(inv)}</div></div><div style="text-align:right"><div style="font-weight:700">${escapeHtml(cust)}</div><div style="font-size:12px;color:#666">${new Date().toLocaleString()}</div></div></div><table style="width:100%;border-collapse:collapse"><thead><tr style="background:#f6f6f6"><th style="padding:8px;text-align:left">Product</th><th style="padding:8px">Qty</th><th style="padding:8px">Rate</th><th style="padding:8px">Disc</th><th style="padding:8px;text-align:right">Amount</th></tr></thead><tbody>${rows}</tbody></table><div style="margin-top:12px;display:flex;justify-content:flex-end"><div style="text-align:right"><div style="font-size:12px;color:#666">Total</div><div style="font-weight:800;font-size:18px">PKR ${total.toFixed(2)}</div></div></div></div>`;
+    }
+
+    // helpers
+    function generateInvoiceNumber(){
+      const d=new Date(); return 'INV-'+d.getFullYear().toString().slice(-2)+(d.getMonth()+1).toString().padStart(2,'0')+d.getDate().toString().padStart(2,'0')+'-'+Math.random().toString(36).slice(2,6).toUpperCase();
+    }
+    function escapeHtml(s){ if(!s) return ''; return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+    function showToast(msg, ms=1600){ const t=document.getElementById('_toast'); t.textContent=msg; t.classList.remove('hidden'); t.style.opacity=1; setTimeout(()=>t.classList.add('hidden'), ms); }
+    function money(n){ return 'PKR '+Number(n||0).toLocaleString('en-PK',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+    // import/export
+    exportBtn.addEventListener('click', ()=>{ const blob=new Blob([JSON.stringify(products, null, 2)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='products.json'; a.click(); });
+    importBtn.addEventListener('click', ()=>{ const inp=document.createElement('input'); inp.type='file'; inp.accept='application/json'; inp.onchange=(e)=>{ const f=e.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>{ try{ const arr=JSON.parse(r.result); if(Array.isArray(arr)){ products=arr; saveProducts(); renderProducts(); showToast('Imported'); } else alert('Invalid file'); }catch(err){ alert('Import failed'); } }; r.readAsText(f); }; inp.click(); });
+
+    // init sample products if empty
+    if(products.length===0){
+      products = [
+        { id: uid(), name:'Mobile Charger', code:'CHG001', rate:1200, stock:40 },
+        { id: uid(), name:'Cotton Shirt', code:'SHRT01', rate:1999, stock:20 },
+        { id: uid(), name:'LED Bulb', code:'BULB01', rate:320, stock:120 }
+      ];
+      saveProducts();
+    }
+
+    // initial render
+    renderProducts();
+    renderBill();
+    renderSavedBills();
+
+    // small UX
+    document.addEventListener('keydown', (e)=>{ if(e.key==='Escape'){ productForm.classList.add('hidden'); editingProductId=null; } });
+
+  </script>
+</body>
+</html>
